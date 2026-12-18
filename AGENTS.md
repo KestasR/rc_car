@@ -110,7 +110,8 @@ instead of guessing.
 - No secrets (Wi-Fi passwords, keys, tokens) in source. Use Kconfig options with
   empty defaults, or NVS.
 - Check partition table and OTA implications before changing flash layout.
-  Flash size is 16 MB (single-app partition table for now).
+  Flash size is 16 MB; `partitions.csv` has two 4 MB OTA slots with app rollback.
+  Changing the layout needs one full USB flash.
 
 ## Specialized guidance (skills)
 

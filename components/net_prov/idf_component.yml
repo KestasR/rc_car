@@ -1,0 +1,5 @@
+dependencies:
+  idf:
+    version: '>=6.1.0'
+  espressif/network_provisioning: ^1.1.0
+  espressif/qrcode: ^0.1.0

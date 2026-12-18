@@ -73,7 +73,10 @@ Created with `idf.py create-component -C components <name>`, public headers in
 - Re-provision: hold BOOT (GPIO0) 3 s, or `POST /api/reprovision` →
   `network_prov_mgr_reset_wifi_provisioning()` and restart.
 
-## Flash layout (phase 2, `partitions.csv`, 16 MB)
+## Flash layout (`partitions.csv`, 16 MB)
+
+Added in phase 1, because the app with BLE (~1.1 MB) no longer fits the
+default 1 MB single-app partition.
 
 | Name | Type | Offset | Size |
 |---|---|---|---|

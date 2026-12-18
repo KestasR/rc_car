@@ -1,0 +1,35 @@
+menu "RC_CAR"
+
+    menu "Provisioning"
+
+        config RC_PROV_PASSWORD
+            string "BLE provisioning password (security 2)"
+            default ""
+            help
+                Password the ESP BLE Provisioning app asks for (username "rccar").
+                At least 8 characters. Empty by default so no password is stored
+                in the repository; the build stops until it is set.
+
+        config RC_PROV_RESET_GPIO
+            int "Re-provision button GPIO"
+            default 0
+            help
+                Active-low button. Holding it at runtime erases the Wi-Fi
+                credentials and restarts into provisioning. 0 = BOOT button.
+
+        config RC_PROV_RESET_HOLD_MS
+            int "Re-provision button hold time (ms)"
+            default 3000
+            range 1000 10000
+
+        config RC_PROV_WIFI_ATTEMPTS
+            int "Wi-Fi connection attempts during provisioning"
+            default 3
+            range 1 10
+            help
+                After this many failed attempts with credentials from the app,
+                the provisioning state is reset so the app can send new ones.
+
+    endmenu
+
+endmenu
