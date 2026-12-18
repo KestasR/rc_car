@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RC_CAR</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f4f5f7; --card:#fff; --fg:#1d2330; --mut:#6b7385; --line:#e3e6eb; --acc:#2563eb; --ok:#15803d; --bad:#b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1d2128; --fg:#e7e9ee; --mut:#9aa1b0; --line:#2c313a; --acc:#60a5fa; --ok:#4ade80; --bad:#f87171; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:560px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:4px 0 16px; display:flex; align-items:center; gap:10px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--mut); }
+  .dot.on { background:var(--ok); } .dot.off { background:var(--bad); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); margin:0 0 8px; }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:5px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr:last-child td { border-bottom:0; }
+  td:first-child { color:var(--mut); width:42%; }
+  td:last-child { font-variant-numeric: tabular-nums; word-break:break-all; }
+  label { display:block; color:var(--mut); font-size:13px; margin:8px 0 4px; }
+  input[type=password], input[type=file] { width:100%; padding:8px; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; font:inherit; }
+  button { margin-top:12px; padding:9px 14px; border:0; border-radius:6px; background:var(--acc); color:#fff; font:inherit; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--bad); border:1px solid var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  progress { width:100%; height:8px; margin-top:12px; }
+  .msg { margin-top:10px; min-height:1.4em; }
+  .msg.ok { color:var(--ok); } .msg.bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1><span id="dot" class="dot"></span>RC_CAR</h1>
+
+  <section>
+    <h2>Status</h2>
+    <table>
+      <tr><td>Firmware</td><td id="version">…</td></tr>
+      <tr><td>Built</td><td id="built">…</td></tr>
+      <tr><td>ESP-IDF</td><td id="idf">…</td></tr>
+      <tr><td>Uptime</td><td id="uptime">…</td></tr>
+      <tr><td>Last reset</td><td id="reset_reason">…</td></tr>
+      <tr><td>Partition</td><td id="partition">…</td></tr>
+      <tr><td>Wi-Fi</td><td id="wifi">…</td></tr>
+      <tr><td>IP</td><td id="ip">…</td></tr>
+      <tr><td>Free RAM</td><td id="heap">…</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Firmware update</h2>
+    <label for="file">Image (build/RC_CAR.bin)</label>
+    <input id="file" type="file" accept=".bin">
+    <label for="pw">Password (user admin)</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <button id="upload">Upload and restart</button>
+    <progress id="prog" value="0" max="100" hidden></progress>
+    <div id="otamsg" class="msg"></div>
+  </section>
+
+  <section>
+    <h2>Wi-Fi</h2>
+    <p>Forget the saved network and restart into BLE provisioning. Uses the password above.</p>
+    <button id="reprov" class="secondary">Forget Wi-Fi</button>
+    <div id="provmsg" class="msg"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const kb = n => (n / 1024).toFixed(0) + " KB";
+function dur(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return (d ? d + "d " : "") + (d || h ? h + "h " : "") + m + "m " + (s % 60) + "s";
+}
+function msg(el, text, ok) { el.textContent = text; el.className = "msg " + (ok ? "ok" : "bad"); }
+function auth() { return "Basic " + btoa("admin:" + $("pw").value); }
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/status", { cache: "no-store" });
+    const s = await r.json();
+    $("dot").className = "dot on";
+    $("version").textContent = s.version;
+    $("built").textContent = s.built;
+    $("idf").textContent = s.idf;
+    $("uptime").textContent = dur(s.uptime_s);
+    $("reset_reason").textContent = s.reset_reason;
+    $("partition").textContent = s.running_partition + " (" + s.ota_state + "), next " + s.next_partition +
+      (s.ota_in_progress ? " — update in progress" : "");
+    $("wifi").textContent = s.ssid + " (" + s.rssi + " dBm)";
+    $("ip").textContent = s.ip + " / " + s.hostname + ".local";
+    $("heap").textContent = "internal " + kb(s.heap_internal_free) + " (min " + kb(s.heap_internal_min) +
+      "), PSRAM " + kb(s.heap_psram_free);
+  } catch (e) {
+    $("dot").className = "dot off";
+  }
+}
+
+$("upload").onclick = () => {
+  const f = $("file").files[0], out = $("otamsg");
+  if (!f) { msg(out, "Choose a .bin file first.", false); return; }
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/ota");
+  xhr.setRequestHeader("Authorization", auth());
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  $("prog").hidden = false; $("prog").value = 0; $("upload").disabled = true;
+  msg(out, "Uploading " + kb(f.size) + "…", true);
+  xhr.upload.onprogress = e => { if (e.lengthComputable) $("prog").value = 100 * e.loaded / e.total; };
+  xhr.onload = () => {
+    $("upload").disabled = false;
+    let body = {}; try { body = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status === 200) {
+      msg(out, "Done. The car is restarting; this page reconnects by itself.", true);
+    } else {
+      msg(out, "Failed: " + (body.error || xhr.status), false);
+    }
+  };
+  xhr.onerror = () => { $("upload").disabled = false; msg(out, "Connection lost during upload.", false); };
+  xhr.send(f);
+};
+
+$("reprov").onclick = async () => {
+  const out = $("provmsg");
+  if (!confirm("Forget the Wi-Fi network? The car will need BLE provisioning again.")) return;
+  try {
+    const r = await fetch("/api/reprovision", { method: "POST", headers: { Authorization: auth() } });
+    const b = await r.json();
+    if (r.ok) msg(out, "Restarting into provisioning. Use the ESP BLE Provisioning app.", true);
+    else msg(out, "Failed: " + (b.error || r.status), false);
+  } catch (e) { msg(out, "Request failed.", false); }
+};
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

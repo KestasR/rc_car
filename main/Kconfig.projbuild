@@ -32,4 +32,22 @@ menu "RC_CAR"
 
     endmenu
 
+    menu "Web UI"
+
+        config RC_HOSTNAME
+            string "Hostname (DHCP and mDNS)"
+            default "rc-car"
+            help
+                The status page is served at http://<hostname>.local
+
+        config RC_WEB_PASSWORD
+            string "Web UI password (user admin)"
+            default ""
+            help
+                Protects OTA upload and re-provisioning. At least 8 characters.
+                Empty by default so no password is stored in the repository;
+                the build stops until it is set.
+
+    endmenu
+
 endmenu

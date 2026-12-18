@@ -11,6 +11,7 @@
 
 #include "net_prov.h"
 #include "ota_update.h"
+#include "web_ui.h"
 
 static const char *TAG = "rc_car";
 
@@ -43,15 +44,23 @@ void app_main(void)
     ESP_ERROR_CHECK(net_prov_start());
 
     if (ota_update_pending_verify()) {
-        ESP_LOGW(TAG, "Running a new image: it is confirmed once the network is up, "
+        ESP_LOGW(TAG, "Running a new image: it is confirmed once the network and web UI are up, "
                  "a reset before that rolls back");
     }
 
     net_prov_wait_connected(portMAX_DELAY);
     ESP_LOGI(TAG, "Network ready");
 
-    /* The image is healthy enough to receive the next update: keep it. */
-    esp_err_t err = ota_update_mark_valid();
+    esp_err_t err = web_ui_start();
+    if (err != ESP_OK) {
+        /* Without the web UI a new image could never be replaced over the air:
+         * leave it unconfirmed so the next reset rolls back. */
+        ESP_LOGE(TAG, "Web UI failed to start: %s", esp_err_to_name(err));
+        return;
+    }
+
+    /* Network and web UI work, so this image can receive the next update: keep it. */
+    err = ota_update_mark_valid();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Could not confirm the running image: %s", esp_err_to_name(err));
     }

@@ -294,7 +294,7 @@ esp_err_t net_prov_start(void)
 
     esp_netif_t *netif = esp_netif_create_default_wifi_sta();
     ESP_RETURN_ON_FALSE(netif, ESP_FAIL, TAG, "create sta netif");
-    ESP_RETURN_ON_ERROR(esp_netif_set_hostname(netif, "rc-car"), TAG, "hostname");
+    ESP_RETURN_ON_ERROR(esp_netif_set_hostname(netif, CONFIG_RC_HOSTNAME), TAG, "hostname");
 
     wifi_init_config_t wcfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_RETURN_ON_ERROR(esp_wifi_init(&wcfg), TAG, "wifi init");
