@@ -10,6 +10,7 @@
 #include "esp_system.h"
 
 #include "net_prov.h"
+#include "ota_update.h"
 
 static const char *TAG = "rc_car";
 
@@ -41,6 +42,17 @@ void app_main(void)
     /* Without networking the car cannot be controlled or updated. */
     ESP_ERROR_CHECK(net_prov_start());
 
+    if (ota_update_pending_verify()) {
+        ESP_LOGW(TAG, "Running a new image: it is confirmed once the network is up, "
+                 "a reset before that rolls back");
+    }
+
     net_prov_wait_connected(portMAX_DELAY);
     ESP_LOGI(TAG, "Network ready");
+
+    /* The image is healthy enough to receive the next update: keep it. */
+    esp_err_t err = ota_update_mark_valid();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Could not confirm the running image: %s", esp_err_to_name(err));
+    }
 }
