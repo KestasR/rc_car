@@ -10,7 +10,7 @@ Android phone                                    ESP32-S3 N16R8
 ┌──────────────────────────┐                    ┌──────────────────────────────────────────┐
 │ ESP BLE Provisioning app │ ──BLE (once)─────▶ │ net_prov  ── Wi-Fi STA ──▶ router/hotspot │
 │ browser: status / OTA    │ ◀──HTTP (LAN)────▶ │ web_ui ── ota_update ──▶ ota_0 / ota_1    │
-│ browser: drive (phase 4) │ ◀──WebSocket─────▶ │ web_ui ── drive_cmd ──▶ [queue] ──▶ drive │
+│ browser: /drive (phase 4)│ ◀──WebSocket─────▶ │ web_ui ── drive_cmd ──▶ [queue] ──▶ drive │
 └──────────────────────────┘                    │ failsafe ──STOP──▶ drive   battery ──▶ …  │
                                                 └──────────────────── 4 × LEDC PWM ─────────┘
                                                                          │
@@ -25,10 +25,10 @@ RC_CAR/
 └── components/
     ├── net_prov/            phase 1: NVS, Wi-Fi STA, BLE provisioning, BOOT re-provision
     ├── ota_update/          phase 2: write and activate OTA images, rollback handling
-    ├── web_ui/              phase 3: HTTP server, mDNS, status page, OTA upload (+ WebSocket in phase 4)
+    ├── web_ui/              phase 3: HTTP server, mDNS, status page, OTA upload; phase 4: /drive page + WebSocket
     ├── drive/               phase 4: differential mixer + L9110S motor control (LEDC)
     ├── failsafe/            phase 4: stop the car when commands stop arriving
-    └── battery/             phase 4: battery voltage, warn and cut off when low
+    └── battery/             phase 6: battery voltage, warn and cut off when low
 ```
 
 Created with `idf.py create-component -C components <name>`, public headers in
@@ -98,12 +98,13 @@ full USB flash.
 | `GET /api/status` | JSON: app/IDF version, build date, uptime, reset reason, running/next partition, OTA state, free internal and PSRAM heap, SSID, RSSI, IP | none |
 | `POST /api/ota` | Raw `.bin` body, streamed in chunks into `ota_update`, then restart | Basic |
 | `POST /api/reprovision` | Forget Wi-Fi and restart into provisioning | Basic |
-| `GET /ws` (phase 4) | WebSocket: drive commands in, telemetry out | — |
+| `GET /drive` | Phone control page (embedded): joystick, mode switch, output test panel, live output readout | none (page only) |
+| `GET /ws` | WebSocket: drive/test commands in, output state out (phase 4) | first message |
 
 Basic auth username `admin`, password from Kconfig `RC_WEB_PASSWORD` (empty
 default; the build stops if it is empty).
 
-## RC control (phase 4)
+## RC control (phase 4 outputs, phase 5 motors, phase 6 battery)
 
 ### Data
 
@@ -114,8 +115,21 @@ typedef struct {
 } drive_cmd_t;
 ```
 
-Phone → car: `{"t":<throttle>,"s":<steering>}`. Car → phone (~1 Hz):
-`{"vbat":<millivolts>,"state":"ok"|"low"|"cutoff"}`.
+### WebSocket protocol (`/ws`, JSON text frames)
+
+| Direction | Message | Meaning |
+|---|---|---|
+| phone → car | `{"auth":"<base64 admin:password>"}` | Must be first. Browsers can't set headers on a WebSocket, so the web password goes in the first message. Everything else is ignored until it is accepted |
+| phone → car | `{"mode":"drive"\|"test"}` | Switch mode. Every switch stops all outputs first |
+| phone → car | `{"t":<-1000..1000>,"s":<-1000..1000>}` | Joystick (drive mode), sent about every 50 ms. Also feeds the failsafe |
+| phone → car | `{"test":{"ch":"LA"\|"LB"\|"RA"\|"RB","duty":<0..1000>}}` | Test mode: set one output directly. Setting one input of a motor forces the other input of that motor to 0. Also feeds the failsafe |
+| car → phone | `{"mode":…,"out":{"LA":d,"LB":d,"RA":d,"RB":d},"failsafe":bool}` | About 5 Hz: duty actually applied (0..1000) and failsafe state |
+| car → phone | `{"vbat":<mV>,"state":"ok"\|"low"\|"cutoff"}` | About 1 Hz, phase 6 |
+
+Only one client controls the car. A second authenticated client gets the
+status messages but its commands are ignored until the first one disconnects.
+
+Output names: `LA`/`LB` = left motor IA/IB, `RA`/`RB` = right motor IA/IB.
 
 ### Drive logic
 
@@ -134,7 +148,9 @@ Phone → car: `{"t":<throttle>,"s":<steering>}`. Car → phone (~1 Hz):
 
 ### Safety rules
 
-- Outputs stopped before Wi-Fi starts and on every error path.
+- All outputs low in `drive_init()`, before Wi-Fi starts, and on every error path.
+- Test mode is covered by the failsafe exactly like drive mode.
+- Never both inputs of one motor active (enforced in `drive`, not in the page).
 - Stop on failsafe timeout, Wi-Fi disconnect, WebSocket close, malformed command,
   or the start of an OTA upload.
 - Battery cutoff: stop and refuse commands until the voltage recovers above
@@ -153,9 +169,10 @@ Phone → car: `{"t":<throttle>,"s":<steering>}`. Car → phone (~1 Hz):
 | PWM frequency | 20000 Hz | 4 |
 | Max duty (%) | 100 | 4 |
 | Failsafe timeout | 500 ms | 4 |
-| Battery ADC GPIO (ADC1 only) | 1 | 4 |
-| Divider R1 / R2 | 100000 / 33000 Ω | 4 |
-| Battery warn / cutoff | 7000 / 6600 mV | 4 |
+| `CONFIG_HTTPD_WS_SUPPORT` (sdkconfig.defaults) | y | 4 |
+| Battery ADC GPIO (ADC1 only) | 1 | 6 |
+| Divider R1 / R2 | 100000 / 33000 Ω | 6 |
+| Battery warn / cutoff | 7000 / 6600 mV | 6 |
 
 ## Conventions
 

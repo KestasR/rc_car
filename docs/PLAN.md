@@ -20,7 +20,9 @@ from a phone, OTA updates, and a status web page.
 | 1 | Startup + BLE provisioning | Wi-Fi set up with the Android **ESP BLE Provisioning** app; car reconnects after reboot |
 | 2 | OTA + rollback | `ota_update` component; a bad image rolls back automatically (partition table already added in phase 1) |
 | 3 | Status web UI + OTA upload | `http://rc-car.local` shows status; upload a new `.bin` from the browser |
-| 4 | RC control | Drive, failsafe, battery monitoring, phone control page (WebSocket) |
+| 4 | Phone control + output test | `drive` and `failsafe` components; phone page with joystick and output test panel over WebSocket. Outputs checked with a logic analyzer, driver **not** connected |
+| 5 | Driver and motors | Wire the ABRDV05, set motor direction (invert flags), tune max duty and reversing, first drive |
+| 6 | Battery monitoring | Divider on GPIO 1, warn/cutoff, voltage shown on the phone |
 
 Each phase is one `docs/STEP.md` task, one successful build and one commit.
 
@@ -48,6 +50,11 @@ Each phase is one `docs/STEP.md` task, one successful build and one commit.
 | H | H | stop (brake) |
 
 Each motor needs 2 GPIOs, so the drive uses 4 GPIOs and 4 LEDC PWM channels.
+
+**Pull-downs:** fit 10 kΩ from each of the 4 driver inputs to GND. The GPIOs
+float while the ESP32 resets and boots, and a floating L9110S input can make a
+motor twitch. Phase 4 measures the pins during reset with a logic analyzer to
+confirm whether they are needed.
 L9110S limits: about 800 mA continuous and 1.5 A peak per channel. Check the
 motors' stall current against this.
 
@@ -73,7 +80,8 @@ motors' stall current against this.
   with app rollback. Pulling from GitHub Releases may come later.
 - **Web UI**: `esp_http_server` with an embedded page, reachable through mDNS
   at `rc-car.local`. The same server later hosts the RC control WebSocket.
-- **Phone control (phase 4)**: web page with joystick in the phone's browser,
+- **Phone control (phase 4)**: web page `/drive` with joystick and an output
+  test panel in the phone's browser,
   WebSocket commands. No Android app of our own.
 - **Failsafe timeout**: 500 ms without a command → stop.
 - **PWM**: LEDC, 20 kHz (inaudible), 10-bit duty.
@@ -90,6 +98,9 @@ motors' stall current against this.
 
 ## Open questions
 
-- [ ] **Divider resistors**: 100 kΩ / 33 kΩ, or what is on hand? (phase 4)
-- [ ] **Motor direction**: is either motor mounted mirrored? (phase 4, set in Kconfig)
-- [ ] **Extras**: speed limit / modes, lights, horn? (phase 4)
+- [x] **WebSocket login**: reuse the web UI password (sent as the first message).
+- [ ] **Hostname**: change `kestas_rc` to `kestas-rc`. Underscores are not valid in
+      hostnames, and Android and some routers refuse to resolve them.
+- [ ] **Motor direction**: is either motor mounted mirrored? (phase 5, set in Kconfig)
+- [ ] **Speed limit / modes**, lights, horn? (phase 5)
+- [ ] **Divider resistors**: 100 kΩ / 33 kΩ, or what is on hand? (phase 6)
