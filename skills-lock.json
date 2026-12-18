@@ -1,0 +1,21 @@
+{
+  "skills": {
+    "esp-idf": {
+      "commit": "ed3956d8572f7d179a96887d66fbf089d1502720",
+      "computedHash": "9f51dd0fca7d25c4589905ef463a92d68ead109d6c304360c296b70d7b8af703",
+      "installMode": "copy",
+      "skillPath": "skills/esp-idf/SKILL.md",
+      "source": "pedrominatel/awesome-esp-ai",
+      "sourceType": "github"
+    },
+    "esp-idf-components": {
+      "commit": "ed3956d8572f7d179a96887d66fbf089d1502720",
+      "computedHash": "5a47e5f582ed467797d902b50d09f19c27918d19ed0097f1c22110f770f6d1a9",
+      "installMode": "copy",
+      "skillPath": "skills/esp-idf-components/SKILL.md",
+      "source": "pedrominatel/awesome-esp-ai",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

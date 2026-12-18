@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pwsh -NoProfile -File tools/idf.ps1 build:*)",
+      "Bash(pwsh -NoProfile -File tools/idf.ps1 size:*)",
+      "Bash(pwsh -NoProfile -File tools/idf.ps1 --version)",
+      "PowerShell(pwsh -NoProfile -File tools/idf.ps1 build:*)",
+      "PowerShell(pwsh -NoProfile -File tools/idf.ps1 size:*)",
+      "PowerShell(pwsh -NoProfile -File tools/idf.ps1 --version)",
+      "mcp__espressif-docs"
+    ],
+    "ask": [
+      "Bash(pwsh -NoProfile -File tools/idf.ps1 -p:*)",
+      "Bash(pwsh -NoProfile -File tools/idf.ps1 set-target:*)",
+      "Bash(pwsh -NoProfile -File tools/idf.ps1 fullclean:*)",
+      "Bash(pwsh -NoProfile -File tools/idf.ps1 erase-flash:*)",
+      "PowerShell(pwsh -NoProfile -File tools/idf.ps1 -p:*)",
+      "PowerShell(pwsh -NoProfile -File tools/idf.ps1 set-target:*)",
+      "PowerShell(pwsh -NoProfile -File tools/idf.ps1 fullclean:*)",
+      "PowerShell(pwsh -NoProfile -File tools/idf.ps1 erase-flash:*)",
+      "Bash(espefuse:*)",
+      "Bash(espefuse.py:*)",
+      "PowerShell(espefuse:*)",
+      "PowerShell(espefuse.py:*)"
+    ]
+  },
+  "enableAllProjectMcpServers": false,
+  "enabledMcpjsonServers": ["espressif-docs"]
+}
