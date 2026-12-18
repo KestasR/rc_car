@@ -16,7 +16,7 @@ from a phone, OTA updates, and a status web page.
 
 | # | Phase | Result |
 |---|---|---|
-| 0 | Repository and docs | Own git repo (`github.com/kkestass/rc_car`), specs up to date |
+| 0 | Repository and docs | Own git repo (`github.com/KestasR/rc_car`), specs up to date |
 | 1 | Startup + BLE provisioning | Wi-Fi set up with the Android **ESP BLE Provisioning** app; car reconnects after reboot |
 | 2 | OTA + rollback | `ota_update` component; a bad image rolls back automatically (partition table already added in phase 1) |
 | 3 | Status web UI + OTA upload | `http://rc-car.local` shows status; upload a new `.bin` from the browser |
