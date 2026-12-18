@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>RC_CAR drive</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --bg:#f4f5f7; --card:#fff; --fg:#1d2330; --mut:#6b7385; --line:#e3e6eb; --acc:#2563eb; --ok:#15803d; --bad:#b91c1c; --warn:#b45309; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1d2128; --fg:#e7e9ee; --mut:#9aa1b0; --line:#2c313a; --acc:#60a5fa; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24; } }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:560px; margin:0 auto; padding:12px 16px 24px; }
+  h1 { font-size:20px; margin:4px 0 12px; display:flex; align-items:center; gap:10px; }
+  h1 a { margin-left:auto; font-size:14px; font-weight:normal; color:var(--acc); text-decoration:none; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--mut); }
+  .dot.on { background:var(--ok); } .dot.off { background:var(--bad); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:12px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); margin:0 0 8px; }
+  input[type=password] { flex:1; min-width:0; padding:8px; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; font:inherit; }
+  button { padding:9px 14px; border:0; border-radius:6px; background:var(--acc); color:#fff; font:inherit; cursor:pointer; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .msg { margin-top:8px; min-height:1.4em; }
+  .msg.ok { color:var(--ok); } .msg.bad { color:var(--bad); } .msg.warn { color:var(--warn); }
+  .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { flex:1; border-radius:0; background:transparent; color:var(--fg); }
+  .seg button.sel { background:var(--acc); color:#fff; }
+  #joy { position:relative; width:min(78vw, 300px); aspect-ratio:1; margin:6px auto; border-radius:50%;
+         border:2px solid var(--line); background:radial-gradient(circle, var(--bg) 0 30%, transparent 31%); touch-action:none; user-select:none; }
+  #joy::before, #joy::after { content:""; position:absolute; background:var(--line); }
+  #joy::before { left:50%; top:8%; bottom:8%; width:1px; } #joy::after { top:50%; left:8%; right:8%; height:1px; }
+  #knob { position:absolute; width:26%; height:26%; left:37%; top:37%; border-radius:50%; background:var(--acc); opacity:.85; pointer-events:none; z-index:1; }
+  .joyval { text-align:center; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .slider { display:grid; grid-template-columns:2.4em 1fr 3.6em; gap:10px; align-items:center; margin:10px 0; }
+  .slider input { width:100%; height:34px; touch-action:none; }
+  .slider b, .out b { font-weight:600; }
+  .slider span, .out span { text-align:right; font-variant-numeric:tabular-nums; }
+  button.stop { width:100%; margin-top:6px; background:var(--bad); font-weight:600; }
+  .out { display:grid; grid-template-columns:2.4em 1fr 4.2em; gap:10px; align-items:center; margin:6px 0; }
+  .bar { height:12px; background:var(--bg); border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); }
+  .badges { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .badge { padding:2px 8px; border-radius:10px; border:1px solid currentColor; font-size:13px; }
+  .badge.ok { color:var(--ok); } .badge.bad { color:var(--bad); } .badge.warn { color:var(--warn); } .badge.mut { color:var(--mut); }
+  details summary { cursor:pointer; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); }
+  #pinsvg { display:block; width:100%; max-width:420px; margin:8px auto 0; }
+  #pinsvg .board { fill:var(--bg); stroke:var(--line); stroke-width:2; }
+  #pinsvg .part { fill:none; stroke:var(--mut); stroke-width:1.5; }
+  #pinsvg text { fill:var(--fg); font:11px system-ui, sans-serif; }
+  #pinsvg .small { font-size:9px; fill:var(--mut); }
+  #pinsvg .silk { font-size:10px; }
+  #pinsvg .dim { opacity:.35; }
+  #pinsvg .pin { fill:var(--card); stroke:var(--mut); stroke-width:1.2; }
+  #pinsvg .pin.gnd { fill:var(--mut); }
+  #pinsvg .pin.pwr { fill:var(--bad); stroke:var(--bad); }
+  #pinsvg .pin.motor { fill:var(--acc); fill-opacity:0; stroke:var(--acc); stroke-width:2.5; }
+  #pinsvg .pin.gndsel { stroke:var(--acc); stroke-width:2.5; }
+  #pinsvg .plabel { font-weight:600; fill:var(--acc); }
+  #hookup { width:100%; border-collapse:collapse; margin-top:10px; font-variant-numeric:tabular-nums; }
+  #hookup td { padding:3px 0; border-bottom:1px solid var(--line); }
+  #hookup td:first-child { color:var(--mut); width:22%; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1><span id="dot" class="dot"></span>RC_CAR drive<a href="/">Status</a></h1>
+
+  <section id="login">
+    <h2>Login</h2>
+    <div class="row">
+      <input id="pw" type="password" placeholder="Password (user admin)" autocomplete="current-password">
+      <button id="connect">Connect</button>
+    </div>
+    <div id="loginmsg" class="msg"></div>
+  </section>
+
+  <section>
+    <div class="seg"><button id="m-drive" class="sel">Drive</button><button id="m-test">Test</button></div>
+    <div id="ctrlmsg" class="msg"></div>
+
+    <div id="drivepanel">
+      <div id="joy"><div id="knob"></div></div>
+      <div class="joyval">throttle <span id="tv">0</span> · steering <span id="sv">0</span></div>
+    </div>
+
+    <div id="testpanel" hidden>
+      <div class="slider"><b>LA</b><input type="range" min="0" max="100" value="0" data-ch="LA"><span>0 %</span></div>
+      <div class="slider"><b>LB</b><input type="range" min="0" max="100" value="0" data-ch="LB"><span>0 %</span></div>
+      <div class="slider"><b>RA</b><input type="range" min="0" max="100" value="0" data-ch="RA"><span>0 %</span></div>
+      <div class="slider"><b>RB</b><input type="range" min="0" max="100" value="0" data-ch="RB"><span>0 %</span></div>
+    </div>
+    <button id="stopall" class="stop">Stop all</button>
+  </section>
+
+  <section>
+    <h2>Outputs (applied)</h2>
+    <div class="out"><b>LA</b><div class="bar"><i id="o-LA"></i></div><span id="v-LA">–</span></div>
+    <div class="out"><b>LB</b><div class="bar"><i id="o-LB"></i></div><span id="v-LB">–</span></div>
+    <div class="out"><b>RA</b><div class="bar"><i id="o-RA"></i></div><span id="v-RA">–</span></div>
+    <div class="out"><b>RB</b><div class="bar"><i id="o-RB"></i></div><span id="v-RB">–</span></div>
+    <div class="badges"><span id="b-link" class="badge mut">offline</span><span id="b-mode" class="badge mut">mode –</span><span id="b-fs" class="badge mut">failsafe –</span></div>
+  </section>
+
+  <section>
+    <details id="pinout" open>
+      <summary>Pinout (logic analyzer)</summary>
+      <svg id="pinsvg" viewBox="0 0 420 560" role="img" aria-label="ESP32-S3-DevKitC-1 header pins"></svg>
+      <div id="pinnote" class="msg warn">Log in to see the motor pins.</div>
+      <table id="hookup" hidden></table>
+    </details>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const CH = ["LA", "LB", "RA", "RB"];
+const SEND_MS = 50;
+
+let ws = null, authed = false, password = sessionStorage.getItem("rcpw") || "";
+let mode = "drive", modeSetAt = 0, lastStatus = 0;
+const joy = { id: null, t: 0, s: 0 };
+/* Test sliders being held, by pointer id. Several at once is allowed (multi-touch):
+   the car, not the page, keeps both inputs of a motor from being active. */
+const held = new Map();
+
+function msg(el, text, cls) { el.textContent = text; el.className = "msg " + (cls || ""); }
+function b64(s) { return btoa(String.fromCharCode(...new TextEncoder().encode(s))); }
+let authTimer = null;
+function sendAuth() {
+  msg($("loginmsg"), "Logging in…", "");
+  ws.send(JSON.stringify({ auth: b64("admin:" + password) }));
+  clearTimeout(authTimer);
+  authTimer = setTimeout(() => msg($("loginmsg"), "No answer from the car. Reload the page and try again.", "bad"), 2000);
+}
+function send(o) { if (ws && ws.readyState === 1 && authed) ws.send(JSON.stringify(o)); }
+
+/* ---------- connection ---------- */
+
+function connect() {
+  if (ws) return;
+  ws = new WebSocket("ws://" + location.host + "/ws");
+  ws.onopen = () => {
+    $("b-link").textContent = "connected"; $("b-link").className = "badge ok";
+    if (password) sendAuth();
+    else msg($("loginmsg"), "Enter the web UI password.", "warn");
+  };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    if ("auth" in m) {
+      clearTimeout(authTimer);
+      authed = m.auth;
+      if (m.pins) { motorPins = m.pins; drawPinout(); }
+      if (authed) {
+        sessionStorage.setItem("rcpw", password);
+        msg($("loginmsg"), "Logged in.", "ok");
+        $("login").hidden = true;
+        modeSetAt = Date.now();
+        send({ mode: mode });
+      } else {
+        sessionStorage.removeItem("rcpw");
+        $("login").hidden = false;
+        msg($("loginmsg"), "Wrong password: commands are ignored.", "bad");
+      }
+    } else if ("out" in m) {
+      status(m);
+    }
+  };
+  ws.onclose = () => {
+    ws = null; authed = false;
+    $("dot").className = "dot off";
+    $("b-link").textContent = "offline"; $("b-link").className = "badge bad";
+    releaseAll(false);
+    setTimeout(connect, 1500);
+  };
+}
+
+$("connect").onclick = () => {
+  password = $("pw").value;
+  if (!password) { msg($("loginmsg"), "Enter the web UI password.", "warn"); return; }
+  if (ws && ws.readyState === 1) sendAuth();
+  else { msg($("loginmsg"), "Connecting…", ""); connect(); }
+};
+$("pw").onkeydown = e => { if (e.key === "Enter") $("connect").onclick(); };
+
+/* ---------- status from the car ---------- */
+
+function status(m) {
+  lastStatus = Date.now();
+  $("dot").className = "dot on";
+  for (const c of CH) {
+    const d = m.out[c] || 0;
+    $("o-" + c).style.width = (d / 10) + "%";
+    $("v-" + c).textContent = (d / 10).toFixed(1) + " %";
+  }
+  pinoutUpdate(m.out);
+  $("b-mode").textContent = "mode " + m.mode; $("b-mode").className = "badge ok";
+  $("b-fs").textContent = m.failsafe ? "failsafe: stopped" : "failsafe: ok";
+  $("b-fs").className = "badge " + (m.failsafe ? "warn" : "ok");
+  if (m.control) msg($("ctrlmsg"), "", "");
+  else msg($("ctrlmsg"), "Another device is in control: your commands are ignored.", "bad");
+  if (m.mode !== mode && Date.now() - modeSetAt > 600) showMode(m.mode);   /* follow the car */
+}
+
+setInterval(() => {
+  if (Date.now() - lastStatus > 1500) {
+    $("dot").className = "dot off";
+    for (const c of CH) { $("o-" + c).style.width = "0"; $("v-" + c).textContent = "–"; }
+    pinoutUpdate(null);
+  }
+}, 500);
+
+/* ---------- mode ---------- */
+
+function showMode(m) {
+  mode = m;
+  $("m-drive").className = m === "drive" ? "sel" : "";
+  $("m-test").className = m === "test" ? "sel" : "";
+  $("drivepanel").hidden = m !== "drive";
+  $("testpanel").hidden = m !== "test";
+}
+function setMode(m) { releaseAll(false); showMode(m); modeSetAt = Date.now(); send({ mode: m }); }
+$("m-drive").onclick = () => setMode("drive");
+$("m-test").onclick = () => setMode("test");
+$("stopall").onclick = () => { releaseAll(false); send({ stop: true }); };
+
+/* ---------- joystick ---------- */
+
+const pad = $("joy"), knob = $("knob");
+function joyMove(e) {
+  const r = pad.getBoundingClientRect();
+  let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1;
+  const len = Math.hypot(x, y);
+  if (len > 1) { x /= len; y /= len; }
+  joy.s = Math.round(x * 1000); joy.t = Math.round(-y * 1000);
+  knob.style.left = (37 + x * 37) + "%"; knob.style.top = (37 + y * 37) + "%";
+  $("tv").textContent = joy.t; $("sv").textContent = joy.s;
+}
+function joyRelease(sendZero) {
+  if (joy.id === null) return;
+  joy.id = null; joy.t = 0; joy.s = 0;
+  knob.style.left = "37%"; knob.style.top = "37%";
+  $("tv").textContent = 0; $("sv").textContent = 0;
+  if (sendZero) send({ t: 0, s: 0 });
+}
+pad.addEventListener("pointerdown", e => {
+  if (joy.id !== null) return;
+  joy.id = e.pointerId; pad.setPointerCapture(e.pointerId); joyMove(e);
+  send({ t: joy.t, s: joy.s });
+});
+pad.addEventListener("pointermove", e => { if (e.pointerId === joy.id) joyMove(e); });
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
+  pad.addEventListener(ev, e => { if (e.pointerId === joy.id) joyRelease(true); });
+
+/* ---------- test sliders ---------- */
+
+function sliderShow(el) { el.nextElementSibling.textContent = el.value + " %"; }
+function sliderSend(el) { send({ test: { ch: el.dataset.ch, duty: el.value * 10 } }); }
+function sliderRelease(id, sendZero) {
+  const el = held.get(id);
+  if (!el) return;
+  held.delete(id);
+  el.value = 0; sliderShow(el);
+  if (sendZero) sliderSend(el);
+}
+function slidersReleaseAll(sendZero) { for (const id of [...held.keys()]) sliderRelease(id, sendZero); }
+for (const el of document.querySelectorAll(".slider input")) {
+  el.addEventListener("pointerdown", e => held.set(e.pointerId, el));
+  el.addEventListener("input", () => {
+    sliderShow(el);
+    if ([...held.values()].includes(el)) sliderSend(el);
+  });
+}
+for (const ev of ["pointerup", "pointercancel"])
+  document.addEventListener(ev, e => sliderRelease(e.pointerId, true));
+
+/* ---------- pinout picture ---------- */
+
+/* ESP32-S3-DevKitC-1 v1.1 headers, component side, antenna up, pin 1 at the top
+ * (Espressif user guide, "Header Block"). Names as on the silkscreen. */
+const J1 = ["3V3","3V3","RST","4","5","6","7","15","16","17","18","8","3","46","9","10","11","12","13","14","5V","G"];
+const J3 = ["G","TX","RX","1","2","42","41","40","39","38","37","36","35","0","45","48","47","21","20","19","G","G"];
+/* Not for our use: UART0 console, USB, octal PSRAM, strapping pins. */
+const DIM = new Set(["TX","RX","19","20","35","36","37","0","3","45","46"]);
+const HDR = [
+  { name: "J1", pins: J1, dot: 162, silk: 172, silkAnchor: "start", id: 144, idAnchor: "end", lab: 112, labAnchor: "end" },
+  { name: "J3", pins: J3, dot: 258, silk: 248, silkAnchor: "end", id: 276, idAnchor: "start", lab: 308, labAnchor: "start" },
+];
+const pinY = i => 70 + i * 20;
+let motorPins = null;               /* {LA: 11, ...} from the login reply */
+const pinEls = {};                  /* channel -> {dot, label} */
+
+function headerPos(gpio) {
+  for (const h of HDR) { const i = h.pins.indexOf(String(gpio)); if (i >= 0) return { h: h.name, i }; }
+  return null;
+}
+/* The G pin closest to the motor pins: the analyzer ground lead goes there. */
+function bestGnd() {
+  const pos = CH.map(c => headerPos(motorPins[c])).filter(Boolean);
+  let best = null, bestD = Infinity;
+  for (const h of HDR) h.pins.forEach((n, i) => {
+    if (n !== "G") return;
+    const d = pos.reduce((a, p) => a + Math.abs(p.i - i) + (p.h === h.name ? 0 : 40), 0);
+    if (d < bestD) { bestD = d; best = h.name + "-" + (i + 1); }
+  });
+  return best;
+}
+
+function drawPinout() {
+  const NS = "http://www.w3.org/2000/svg", svg = $("pinsvg");
+  svg.textContent = "";
+  for (const k in pinEls) delete pinEls[k];
+  const el = (tag, attrs, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    svg.appendChild(e); return e;
+  };
+  const byGpio = {};
+  if (motorPins) for (const c of CH) byGpio[String(motorPins[c])] = c;
+  const gnd = motorPins ? bestGnd() : null;
+
+  el("rect", { x: 150, y: 10, width: 120, height: 520, rx: 6, class: "board" });
+  el("rect", { x: 172, y: 16, width: 76, height: 30, class: "part" });
+  el("text", { x: 210, y: 35, "text-anchor": "middle", class: "small" }, "antenna");
+  el("rect", { x: 194, y: 52, width: 32, height: 150, class: "part" });
+  el("text", { x: 210, y: 127, "text-anchor": "middle", class: "small", transform: "rotate(-90 210 127)" }, "ESP32-S3-WROOM-1");
+  el("circle", { cx: 192, cy: 505, r: 6, class: "part" });
+  el("text", { x: 192, y: 524, "text-anchor": "middle", class: "small" }, "BOOT");
+  el("circle", { cx: 228, cy: 505, r: 6, class: "part" });
+  el("text", { x: 228, y: 524, "text-anchor": "middle", class: "small" }, "RST");
+  el("rect", { x: 158, y: 528, width: 34, height: 18, class: "part" });
+  el("text", { x: 175, y: 557, "text-anchor": "middle", class: "small" }, "UART");
+  el("rect", { x: 228, y: 528, width: 34, height: 18, class: "part" });
+  el("text", { x: 245, y: 557, "text-anchor": "middle", class: "small" }, "USB");
+  el("text", { x: 4, y: 14, class: "small" }, "component side, antenna up");
+
+  for (const h of HDR) h.pins.forEach((name, i) => {
+    const y = pinY(i), id = h.name + "-" + (i + 1), ch = byGpio[name];
+    let cls = "pin";
+    if (name === "G") cls += id === gnd ? " gnd gndsel" : " gnd";
+    else if (name === "3V3" || name === "5V") cls += " pwr";
+    else if (ch) cls += " motor";
+    else if (DIM.has(name)) cls += " dim";
+    const dot = el("circle", { cx: h.dot, cy: y, r: 6, class: cls });
+    el("text", { x: h.silk, y: y + 4, "text-anchor": h.silkAnchor, class: "silk" + (DIM.has(name) ? " dim" : "") }, name);
+    el("text", { x: h.id, y: y + 3, "text-anchor": h.idAnchor, class: "small" }, id);
+    if (ch) pinEls[ch] = { dot, label: el("text", { x: h.lab, y: y + 4, "text-anchor": h.labAnchor, class: "plabel" }, ch + " –") };
+    else if (id === gnd) el("text", { x: h.lab, y: y + 4, "text-anchor": h.labAnchor, class: "plabel" }, "GND");
+  });
+
+  $("pinnote").hidden = !!motorPins;
+  const t = $("hookup");
+  t.hidden = !motorPins;
+  if (motorPins) {
+    const row = (a, b) => "<tr><td>" + a + "</td><td>" + b + "</td></tr>";
+    t.innerHTML = CH.map((c, n) => {
+      const p = headerPos(motorPins[c]);
+      return row("CH" + n, c + " · GPIO" + motorPins[c] + (p ? " · " + p.h + "-" + (p.i + 1) : " · not on a header"));
+    }).join("") + row("GND", gnd || "–");
+  }
+}
+
+/* out: {LA: duty, ...} or null when the status is stale. */
+function pinoutUpdate(out) {
+  for (const c in pinEls) {
+    const d = out ? (out[c] || 0) : null;
+    pinEls[c].dot.style.fillOpacity = d === null ? 0 : 0.15 + 0.85 * d / 1000;
+    pinEls[c].label.textContent = c + " " + (d === null ? "–" : (d / 10).toFixed(1) + " %");
+  }
+}
+
+const pinout = $("pinout");
+pinout.open = sessionStorage.getItem("rcpinout") !== "closed";
+pinout.addEventListener("toggle", () => sessionStorage.setItem("rcpinout", pinout.open ? "open" : "closed"));
+drawPinout();
+
+/* ---------- send loop: only while a control is held ---------- */
+
+function releaseAll(sendZero) { joyRelease(sendZero); slidersReleaseAll(sendZero); }
+setInterval(() => {
+  if (joy.id !== null) send({ t: joy.t, s: joy.s });
+  for (const el of held.values()) sliderSend(el);
+}, SEND_MS);
+document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(true); });
+window.addEventListener("blur", () => releaseAll(true));
+
+$("pw").value = password;
+showMode("drive");
+connect();
+</script>
+</body>
+</html>

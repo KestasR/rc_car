@@ -48,7 +48,7 @@ for the protocol and safety rules.
 
 | # | Check | Expected | Result |
 |---|---|---|---|
-| 1 | `pwsh -NoProfile -File tools/idf.ps1 build` | Passes, no new warnings | |
+| 1 | `pwsh -NoProfile -File tools/idf.ps1 build` | Passes, no new warnings | Pass 2026-12-18: 0 compiler warnings; the 5 CMake warnings come from IDF's own `esp_wifi`/`wpa_supplicant`. App 0x13af10 bytes, 69 % of the slot free |
 | 2 | Capture from reset: power-up, EN button, OTA restart | No pulses on 11–14 during boot; low from `drive_init()` on. Note any floating level → decide on 10 kΩ pull-downs | |
 | 3 | Test panel: each channel at 0 / 25 / 50 / 100 % | 20 kHz ±1 %, duty within ±1 %, only the selected pin active | |
 | 4 | Test panel: set LA, then LB (same for RA, RB) | Never both inputs of one motor active; the other drops to 0 | |
@@ -59,6 +59,24 @@ for the protocol and safety rules.
 | 9 | Second phone or browser connects while the first drives | Gets status, its commands are ignored | |
 | 10 | Start an OTA upload while driving | Outputs low before the upload starts | |
 | 11 | Wrong password on the drive page | Commands ignored, outputs stay low | |
+
+## Notes for the hardware test
+
+- Found on the board: in ESP-IDF v6.1 the HTTP server completes the WebSocket
+  handshake itself and does **not** call the `/ws` handler for it (older
+  examples rely on that call). `ws_drive.c` therefore registers a client on its
+  first frame. Before this fix every login was silently dropped.
+- Pinout and analyzer hookup: `/drive` → *Pinout*. Drawn from the GPIOs the
+  firmware was built with; defaults LA/LB/RA/RB = J1-17…20, GND = J1-22.
+- First flash of phase 4 can go over OTA (status page): the partition table is unchanged.
+- `HTTPD_WS_SUPPORT` is forced on by the hidden Kconfig symbol `RC_WEB_WS`, so
+  an existing `sdkconfig` needs no menuconfig run.
+- Check 4: hold LA with one finger and press LB with another. The page keeps
+  sending both, so the outputs alternate (each change with a 20 ms both-low
+  gap), but LA and LB are never high at the same time.
+- Check 8 ("release"): the page sends `t=0, s=0` once on release, then stops
+  sending; the failsafe trips 500 ms later.
+- The joystick is clamped to a circle: full steering at half throttle is reachable.
 
 ## Done when
 

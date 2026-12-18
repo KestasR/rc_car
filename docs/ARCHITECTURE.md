@@ -25,7 +25,7 @@ RC_CAR/
 └── components/
     ├── net_prov/            phase 1: NVS, Wi-Fi STA, BLE provisioning, BOOT re-provision
     ├── ota_update/          phase 2: write and activate OTA images, rollback handling
-    ├── web_ui/              phase 3: HTTP server, mDNS, status page, OTA upload; phase 4: /drive page + WebSocket
+    ├── web_ui/              phase 3: HTTP server, mDNS, status page, OTA upload; phase 4: /drive page + WebSocket (ws_drive.c)
     ├── drive/               phase 4: differential mixer + L9110S motor control (LEDC)
     ├── failsafe/            phase 4: stop the car when commands stop arriving
     └── battery/             phase 6: battery voltage, warn and cut off when low
@@ -51,6 +51,7 @@ Created with `idf.py create-component -C components <name>`, public headers in
 | `espressif/network_provisioning` | `net_prov` |
 | `espressif/qrcode` | `net_prov` (provisioning QR code in the serial log) |
 | `espressif/mdns` | `web_ui` |
+| `espressif/cjson` | `web_ui` (WebSocket messages; cJSON left ESP-IDF core in v6) |
 
 ## Startup sequence
 
@@ -98,7 +99,7 @@ full USB flash.
 | `GET /api/status` | JSON: app/IDF version, build date, uptime, reset reason, running/next partition, OTA state, free internal and PSRAM heap, SSID, RSSI, IP | none |
 | `POST /api/ota` | Raw `.bin` body, streamed in chunks into `ota_update`, then restart | Basic |
 | `POST /api/reprovision` | Forget Wi-Fi and restart into provisioning | Basic |
-| `GET /drive` | Phone control page (embedded): joystick, mode switch, output test panel, live output readout | none (page only) |
+| `GET /drive` | Phone control page (embedded): joystick, mode switch, output test panel, live output readout, pinout picture of the DevKitC-1 headers with live duty and logic analyzer hookup | none (page only) |
 | `GET /ws` | WebSocket: drive/test commands in, output state out (phase 4) | first message |
 
 Basic auth username `admin`, password from Kconfig `RC_WEB_PASSWORD` (empty
@@ -120,14 +121,19 @@ typedef struct {
 | Direction | Message | Meaning |
 |---|---|---|
 | phone → car | `{"auth":"<base64 admin:password>"}` | Must be first. Browsers can't set headers on a WebSocket, so the web password goes in the first message. Everything else is ignored until it is accepted |
+| car → phone | `{"auth":true,"pins":{"LA":11,"LB":12,"RA":13,"RB":14}}` or `{"auth":false}` | Answer to the auth message. On success it carries the motor GPIOs (Kconfig) for the pinout picture |
 | phone → car | `{"mode":"drive"\|"test"}` | Switch mode. Every switch stops all outputs first |
+| phone → car | `{"stop":true}` | *Stop all* button: all outputs low |
 | phone → car | `{"t":<-1000..1000>,"s":<-1000..1000>}` | Joystick (drive mode), sent about every 50 ms. Also feeds the failsafe |
 | phone → car | `{"test":{"ch":"LA"\|"LB"\|"RA"\|"RB","duty":<0..1000>}}` | Test mode: set one output directly. Setting one input of a motor forces the other input of that motor to 0. Also feeds the failsafe |
-| car → phone | `{"mode":…,"out":{"LA":d,"LB":d,"RA":d,"RB":d},"failsafe":bool}` | About 5 Hz: duty actually applied (0..1000) and failsafe state |
+| car → phone | `{"mode":…,"out":{"LA":d,"LB":d,"RA":d,"RB":d},"failsafe":bool,"control":bool}` | About 5 Hz: duty actually applied (0..1000), failsafe state, and whether this client is the one in control |
 | car → phone | `{"vbat":<mV>,"state":"ok"\|"low"\|"cutoff"}` | About 1 Hz, phase 6 |
 
 Only one client controls the car. A second authenticated client gets the
-status messages but its commands are ignored until the first one disconnects.
+status messages but its commands are ignored until the first one disconnects;
+then the next authenticated client to send a command takes control. Before
+login a client can neither move nor stop the car. Malformed or out-of-range
+commands from the controlling client stop all outputs.
 
 Output names: `LA`/`LB` = left motor IA/IB, `RA`/`RB` = right motor IA/IB.
 
@@ -137,11 +143,17 @@ Output names: `LA`/`LB` = left motor IA/IB, `RA`/`RB` = right motor IA/IB.
    either exceeds ±1000, scale both down by the same factor.
 2. Per motor (L9110S, no enable pin): speed `> 0` → PWM on IA, IB low;
    `< 0` → IA low, PWM on IB; `0` → both low. Per-motor invert flag.
-3. LEDC, 20 kHz, 10-bit, 4 channels on one timer. Optional dead zone and max duty.
+3. LEDC, 20 kHz, 10-bit, 4 channels on one timer. Max duty caps every output
+   (drive and test mode). Test mode ignores the invert flags: it addresses pins.
+4. Reversing (also in test mode): both inputs of that motor low for 20 ms
+   before the other input turns on.
 
 ### Tasks
 
-- The WebSocket handler only posts to the command queue.
+- The WebSocket handler only posts to the command queue. A motion command is
+  only accepted if the failsafe timer could be restarted (`failsafe_feed()`).
+- OTA upload: `web_ui` calls `failsafe_trip()` and waits (`drive_stop_wait()`)
+  until the outputs are low before `ota_update_begin()`.
 - `drive` blocks on the queue and is the only code touching motor outputs.
 - `failsafe` is a FreeRTOS software timer posting STOP.
 - `battery` is a low-priority periodic task (100 ms samples, ~1 s average).

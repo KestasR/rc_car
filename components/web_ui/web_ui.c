@@ -1,5 +1,6 @@
 /*
  * web_ui: HTTP status page, JSON status, OTA upload and re-provisioning, mDNS.
+ * The /drive page and its WebSocket live in ws_drive.c.
  */
 #include <stdio.h>
 #include <string.h>
@@ -22,9 +23,12 @@
 #include "mbedtls/base64.h"
 #include "mdns.h"
 
+#include "drive.h"
+#include "failsafe.h"
 #include "ota_update.h"
 #include "net_prov.h"
 #include "web_ui.h"
+#include "web_ui_priv.h"
 
 _Static_assert(sizeof(CONFIG_RC_WEB_PASSWORD) >= 9,
                "Set the web UI password (min 8 characters): "
@@ -35,6 +39,7 @@ static const char *TAG = "web_ui";
 #define WEB_USER        "admin"
 #define OTA_CHUNK_LEN   4096
 #define RESTART_DELAY_MS 1000
+#define OTA_STOP_WAIT_MS 200
 
 extern const char index_html_start[] asm("_binary_index_html_start");
 extern const char index_html_end[]   asm("_binary_index_html_end");
@@ -64,6 +69,11 @@ static bool auth_equal(const char *a, const char *b)
         diff |= (unsigned char)(a[i < la ? i : 0] ^ b[i]);
     }
     return diff == 0;
+}
+
+bool web_ui_password_b64_ok(const char *b64)
+{
+    return auth_equal(b64, s_expected_auth + 6);   /* skip "Basic " */
 }
 
 static bool check_auth(httpd_req_t *req)
@@ -237,7 +247,15 @@ static esp_err_t ota_post(httpd_req_t *req)
     if (req->content_len == 0) {
         return send_json_error(req, "400 Bad Request", "empty body");
     }
-    esp_err_t err = ota_update_begin();
+    /* The motors must be off before flash writes start: the drive task and
+     * the WebSocket are starved while the HTTP task streams the image. */
+    failsafe_trip("OTA upload");
+    esp_err_t err = drive_stop_wait(pdMS_TO_TICKS(OTA_STOP_WAIT_MS));
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {   /* INVALID_STATE: drive never started */
+        ESP_LOGE(TAG, "Outputs not confirmed off (%s), upload refused", esp_err_to_name(err));
+        return send_json_error(req, "503 Service Unavailable", "could not stop the motors");
+    }
+    err = ota_update_begin();
     if (err == ESP_ERR_INVALID_STATE) {
         return send_json_error(req, "409 Conflict", "update already in progress");
     } else if (err != ESP_OK) {
@@ -317,6 +335,7 @@ esp_err_t web_ui_start(void)
     cfg.max_uri_handlers = 8;
     cfg.lru_purge_enable = true;
     cfg.recv_wait_timeout = 10;
+    cfg.close_fn = ws_drive_on_close;
     ESP_RETURN_ON_ERROR(httpd_start(&s_server, &cfg), TAG, "httpd_start");
 
     const httpd_uri_t uris[] = {
@@ -335,7 +354,15 @@ esp_err_t web_ui_start(void)
         }
     }
 
-    esp_err_t err = mdns_start();
+    esp_err_t err = ws_drive_start(s_server);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "drive page / WebSocket: %s", esp_err_to_name(err));
+        httpd_stop(s_server);
+        s_server = NULL;
+        return err;
+    }
+
+    err = mdns_start();
     if (err != ESP_OK) {
         /* Not fatal: the page is still reachable by IP address. */
         ESP_LOGW(TAG, "mDNS unavailable (%s), use the IP address", esp_err_to_name(err));

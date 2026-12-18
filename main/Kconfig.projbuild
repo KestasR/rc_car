@@ -48,6 +48,75 @@ menu "RC_CAR"
                 Empty by default so no password is stored in the repository;
                 the build stops until it is set.
 
+        config RC_WEB_WS
+            bool
+            default y
+            select HTTPD_WS_SUPPORT
+            help
+                The /drive page talks to the car over a WebSocket (/ws). Hidden:
+                forces the HTTP server's WebSocket support on, also in an
+                existing sdkconfig where it was off.
+
+    endmenu
+
+    menu "Drive"
+
+        config RC_DRIVE_GPIO_LA
+            int "Left motor IA GPIO (LA)"
+            default 11
+            range 0 48
+
+        config RC_DRIVE_GPIO_LB
+            int "Left motor IB GPIO (LB)"
+            default 12
+            range 0 48
+
+        config RC_DRIVE_GPIO_RA
+            int "Right motor IA GPIO (RA)"
+            default 13
+            range 0 48
+
+        config RC_DRIVE_GPIO_RB
+            int "Right motor IB GPIO (RB)"
+            default 14
+            range 0 48
+
+        config RC_DRIVE_INVERT_LEFT
+            bool "Invert left motor direction"
+            default n
+            help
+                Swap IA and IB of the left motor in drive mode, for a motor that
+                is mounted mirrored. Test mode always addresses the pins directly.
+
+        config RC_DRIVE_INVERT_RIGHT
+            bool "Invert right motor direction"
+            default n
+            help
+                Swap IA and IB of the right motor in drive mode.
+
+        config RC_DRIVE_PWM_FREQ_HZ
+            int "PWM frequency (Hz)"
+            default 20000
+            range 1000 40000
+            help
+                LEDC frequency for all four outputs, 10-bit resolution.
+                20 kHz is above the audible range.
+
+        config RC_DRIVE_MAX_DUTY_PCT
+            int "Maximum duty (%)"
+            default 100
+            range 10 100
+            help
+                Caps the duty of every output, in drive and in test mode.
+
+        config RC_FAILSAFE_TIMEOUT_MS
+            int "Failsafe timeout (ms)"
+            default 500
+            range 100 5000
+            help
+                Without a valid drive or test command for this long, all
+                outputs are switched off.
+
     endmenu
 
 endmenu
