@@ -33,7 +33,8 @@ _Static_assert(sizeof(CONFIG_RC_PROV_PASSWORD) >= 9,
 
 static const char *TAG = "net_prov";
 
-#define PROV_USERNAME        "rccar"
+/* The ESP BLE Provisioning app uses "wifiprov" unless a QR code says otherwise. */
+#define PROV_USERNAME        "wifiprov"
 #define PROV_SALT_LEN        16
 #define CONNECTED_BIT        BIT0
 

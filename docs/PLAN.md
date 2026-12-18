@@ -66,7 +66,7 @@ motors' stall current against this.
 
 - **Provisioning**: BLE, Android app *ESP BLE Provisioning*, Registry component
   `espressif/network_provisioning` (ESP-IDF v6 removed `wifi_provisioning`).
-  Security 2 (SRP6a): username `rccar`, password from Kconfig.
+  Security 2 (SRP6a): username `wifiprov` (the app default), password from Kconfig.
 - **Network**: the car joins only the provisioned network (home Wi-Fi or the
   phone's hotspot). Re-provision to switch. No SoftAP of its own.
 - **OTA**: upload a `.bin` in the web UI, password-protected. Two OTA slots

@@ -65,7 +65,7 @@ Created with `idf.py create-component -C components <name>`, public headers in
 
 ## Provisioning (phase 1)
 
-- Transport BLE (NimBLE), security 2 (SRP6a). Username `rccar`, password from
+- Transport BLE (NimBLE), security 2 (SRP6a). Username `wifiprov` (the app default), password from
   Kconfig `RC_PROV_PASSWORD` (empty default; the build stops if it is empty).
   Salt and verifier are generated at runtime with `esp_srp_gen_salt_verifier()`.
 - Wrong Wi-Fi credentials from the app → reset the provisioning state machine

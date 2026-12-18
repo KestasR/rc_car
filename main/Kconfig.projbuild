@@ -6,7 +6,7 @@ menu "RC_CAR"
             string "BLE provisioning password (security 2)"
             default ""
             help
-                Password the ESP BLE Provisioning app asks for (username "rccar").
+                Password the ESP BLE Provisioning app asks for (username "wifiprov", the app default).
                 At least 8 characters. Empty by default so no password is stored
                 in the repository; the build stops until it is set.
 
